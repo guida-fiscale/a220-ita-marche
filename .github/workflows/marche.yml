@@ -32,8 +32,12 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add giorni indice.json
-          git diff --cached --quiet && exit 0
-          git commit -m "Dati aggiornati"
-          git pull --rebase
+          # L'indice si ricava dai giorni: rifatto dopo aver preso gli altri, non va mai in conflitto
+          git checkout -- indice.json
+          git add giorni
+          git diff --cached --quiet || git commit -m "Dati aggiornati"
+          git pull --rebase -X theirs
+          python3 -c "import json,pathlib; pathlib.Path('indice.json').write_text(json.dumps({f.stem: len(json.loads(f.read_text())['voli']) for f in sorted(pathlib.Path('giorni').glob('*.json'))}, indent=1) + chr(10))"
+          git add indice.json
+          git diff --cached --quiet || git commit -m "Indice aggiornato"
           git push
