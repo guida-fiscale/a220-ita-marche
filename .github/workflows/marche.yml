@@ -1,0 +1,39 @@
+name: Marche A220
+on:
+  schedule:
+    # L'archivio del giorno prima esce in mattinata; il secondo giro recupera i ritardi
+    - cron: '23 7,15 * * *'
+  workflow_dispatch:
+    inputs:
+      dal:
+        description: 'Primo giorno (AAAA-MM-GG). Vuoto: i giorni mancanti'
+        required: false
+      al:
+        description: 'Ultimo giorno (AAAA-MM-GG)'
+        required: false
+  push:
+    paths: ['estrai.py', 'correzioni.json', '.github/workflows/marche.yml']
+permissions:
+  contents: write
+concurrency: marche
+jobs:
+  estrai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Estrai
+        env:
+          DAL: ${{ inputs.dal }}
+          AL: ${{ inputs.al }}
+        run: python3 estrai.py "$DAL" "$AL"
+      - name: Salva
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add giorni indice.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Dati aggiornati"
+          git pull --rebase
+          git push

@@ -1,0 +1,12 @@
+{
+  "I-ADVC": {
+    "marche": "I-BDVC",
+    "dal": "2026-05-02",
+    "nota": "Stesso aereo (numero di serie 50076) reimmatricolato: l'archivio usa ancora il nome vecchio. La data e' la prima prova nota delle marche nuove."
+  },
+  "EI-HHT": {
+    "tipo": "A220-300",
+    "dal": "2024-12-01",
+    "nota": "L'archivio lo indica come -100: e' un A220-300 (numero di serie 55317)."
+  }
+}
