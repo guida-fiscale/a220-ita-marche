@@ -22,6 +22,7 @@ OUT = HERE / "giorni"
 RELEASES = "https://raw.githubusercontent.com/adsblol/globe_history_{year}/main/PREFERRED_RELEASES.txt"
 TYPES = {"BCS1": "A220-100", "BCS3": "A220-300"}
 CALLSIGN = re.compile(r"ITY(\d+[A-Z]?)")
+PAUSE = 10 * 60  # silenzio dopo il quale il volo si considera finito
 GAP = 90 * 60  # stesso numero di volo dopo una pausa piu' lunga: e' un altro volo
 FIXES = json.loads((HERE / "correzioni.json").read_text())
 
@@ -79,23 +80,30 @@ def flights_of(trace, day):
     fix = FIXES.get(registration)
     if fix and f"{day}" >= fix["dal"]:
         registration, model = fix.get("marche", registration), fix.get("tipo", model)
+    points = [(trace["timestamp"] + p[0], p[1], p[2], p[3], p[4]) for p in trace["trace"]]
     legs = {}
     for p in trace["trace"]:
         found = CALLSIGN.fullmatch(((p[8] if len(p) > 8 else None) or {}).get("flight", "").strip())
         if not found:
             continue
         at = trace["timestamp"] + p[0]
-        list_ = legs.setdefault(found[1], [])
-        if not list_ or at - list_[-1][1] > GAP:
-            list_.append([at, at, p[1], p[2], p[1], p[2]])
-        list_[-1][1] = at
-        list_[-1][4:6] = p[1:3]
-    for number, list_ in legs.items():
-        for first, last, *where in list_:
-            yield {
-                "volo": number, "marche": registration, "tipo": model,
-                "dal": int(first), "al": int(last), "da": [round(v, 2) for v in where[:2]], "a": [round(v, 2) for v in where[2:]],
-            }
+        spans = legs.setdefault(found[1], [])
+        if not spans or at - spans[-1][1] > GAP:
+            spans.append([at, at])
+        spans[-1][1] = at
+    for number, spans in legs.items():
+        for first, last in spans:
+            # In volo: quota numerica e velocita' da volo; ci si ferma alla prima pausa di 10 minuti
+            up = down = None
+            for at, lat, lon, feet, knots in points:
+                if at < first or not isinstance(feet, (int, float)) or (knots is not None and knots < 60):
+                    continue
+                if at > last + PAUSE or (down and at - down[0] > PAUSE):
+                    break
+                down = [int(at), round(lat, 2), round(lon, 2), int(feet)]
+                up = up or down
+            if up:
+                yield {"volo": number, "marche": registration, "tipo": model, "su": up, "giu": down}
 
 
 def extract(day, urls):
@@ -110,7 +118,7 @@ def extract(day, urls):
             trace = read_trace(tar.extractfile(member).read())
             if trace and trace.get("r") and trace.get("t") in TYPES:
                 flights += flights_of(trace, day)
-    return sorted(flights, key=lambda f: (f["dal"], f["volo"]))
+    return sorted(flights, key=lambda f: (f["su"][0], f["volo"]))
 
 
 def write_day(day, flights):
